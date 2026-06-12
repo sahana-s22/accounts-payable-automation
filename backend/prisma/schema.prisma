@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  FINANCE
+  MANAGER
+  ACCOUNTS
+  VENDOR
+  AUDITOR
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+  EXCEPTION
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id         String   @id @default(uuid())
+  name       String
+  email      String   @unique
+  password   String
+  role       UserRole @default(ACCOUNTS)
+  department String?
+  createdAt  DateTime @default(now())
+  invoices   Invoice[] @relation("InvoiceCreatedBy")
+  approvals  Approval[]
+}
+
+model Vendor {
+  id            String    @id @default(uuid())
+  name          String
+  gstin         String?   @unique
+  pan           String?
+  bankAccount   String?
+  ifsc          String?
+  address       String?
+  status        String    @default("ACTIVE")
+  createdAt     DateTime  @default(now())
+  purchaseOrders PurchaseOrder[]
+  invoices      Invoice[]
+}
+
+model PurchaseOrder {
+  id          String   @id @default(uuid())
+  poNumber    String   @unique
+  vendor      Vendor   @relation(fields: [vendorId], references: [id])
+  vendorId    String
+  amount      Float
+  date        DateTime
+  status      String   @default("OPEN")
+  grns        GRN[]
+  invoices    Invoice[]
+  createdAt   DateTime @default(now())
+}
+
+model GRN {
+  id           String   @id @default(uuid())
+  grnNumber    String   @unique
+  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id])
+  poId         String
+  receivedQty  Int
+  date         DateTime
+  createdAt    DateTime @default(now())
+}
+
+model Invoice {
+  id            String          @id @default(uuid())
+  invoiceNumber String          @unique
+  vendor        Vendor          @relation(fields: [vendorId], references: [id])
+  vendorId      String
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+purchaseOrderId String? 
+  invoiceDate   DateTime
+  amount        Float
+  gst           Float?
+  cgst          Float?
+  sgst          Float?
+  igst          Float?
+  status        InvoiceStatus  @default(PENDING)
+  ocrAccuracy   Float?          @default(0)
+  fileUrl       String?
+  createdAt     DateTime        @default(now())
+  createdBy     User?           @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  createdById   String?
+  lineItems     InvoiceLineItem[]
+  approvals     Approval[]
+  payments      Payment[]
+}
+
+model InvoiceLineItem {
+  id         String   @id @default(uuid())
+  invoice    Invoice  @relation(fields: [invoiceId], references: [id])
+  invoiceId  String
+  product    String
+  description String?
+  hsn        String?
+  quantity   Int
+  rate       Float
+  amount     Float
+}
+
+model Approval {
+  id          String       @id @default(uuid())
+  invoice     Invoice      @relation(fields: [invoiceId], references: [id])
+  invoiceId   String
+  approver    User         @relation(fields: [approverId], references: [id])
+  approverId  String
+  status      String       @default("PENDING")
+  approvedAt  DateTime?
+  comments    String?
+  createdAt   DateTime     @default(now())
+}
+
+model Payment {
+  id         String        @id @default(uuid())
+  invoice    Invoice       @relation(fields: [invoiceId], references: [id])
+  invoiceId  String
+  utr        String?
+  amount     Float
+  bank       String?
+  status     PaymentStatus @default(PENDING)
+  createdAt  DateTime      @default(now())
+  paidAt     DateTime?
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  message   String
+  source    String
+  createdAt DateTime @default(now())
+}
